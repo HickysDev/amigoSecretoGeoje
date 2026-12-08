@@ -206,14 +206,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (strlen($texto) > 200000) {
                     throw new Recusa('O texto é grande demais. Copie só a lista de desejos.');
                 }
-                $jogos = $texto === '' ? [] : nintendo_ler($texto);
+                if (preg_match('~^https?://\S+$~', $texto)) {   // link de um site de lista (*.grok.me)
+                    $jogos = nintendo_ler_site($texto);
+                    if (!$jogos) {
+                        throw new Recusa('Não consegui ler a lista desse link. Use o endereço https do site (termina em .grok.me) ou cole o texto da eShop.');
+                    }
+                } else {
+                    $jogos = $texto === '' ? [] : nintendo_ler($texto);
+                }
                 if ($texto !== '' && !$jogos) {
                     throw new Recusa('Não achei jogos nesse texto. Copie a página da lista de desejos inteira (Ctrl+A, Ctrl+C) e cole de novo.');
                 }
                 if ($jogos) {                       // capas pelo IGDB (opcional; sem chave ou com falha, fica sem capa)
-                    $capas = capas_buscar(array_column($jogos, 'nome'));
+                    $sem_capa = array_column(array_filter($jogos, fn($jg) => $jg['capa'] === ''), 'nome');
+                    $capas = $sem_capa ? capas_buscar($sem_capa) : [];
                     foreach ($jogos as &$jg) {
-                        $jg['capa'] = $capas[$jg['nome']] ?? '';
+                        $jg['capa'] = $jg['capa'] ?: ($capas[$jg['nome']] ?? '');
                     }
                     unset($jg);
                 }
@@ -703,8 +711,9 @@ topo($evento['nome'], ['evento' => $evento['nome'], 'usuario' => $eu['nome'], 'a
           <li>Cole abaixo e clique em Salvar lista.</li>
         </ol>
         <img class="passos-gif" src="assets/como-colar-eshop.gif?v=2" alt="Passo a passo: abrir a lista na eShop, copiar o texto e colar aqui" loading="lazy">
+        <p class="nota">Se a sua lista está num site próprio (endereço .grok.me), cole só o link dele no campo abaixo.</p>
         <label class="campo"><span>Texto da lista</span>
-          <textarea name="nintendo" rows="5" placeholder="Cole aqui o texto copiado da eShop"></textarea></label>
+          <textarea name="nintendo" rows="5" placeholder="Cole aqui o texto copiado da eShop (ou o link do site da lista)"></textarea></label>
         <?php if (!empty($eu['nintendo'])): ?>
         <p class="nota"><?= plural(count($eu['nintendo']), 'jogo salvo', 'jogos salvos') ?>, <?= h(tempo_relativo((int) ($eu['nintendo_em'] ?? 0))) ?>. Colar de novo substitui a lista; salvar vazio remove</p>
         <?php endif ?>

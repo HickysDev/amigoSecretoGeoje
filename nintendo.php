@@ -96,3 +96,71 @@ function nintendo_ler(string $texto): array
     unset($j);
     return array_slice(array_values($jogos), 0, 500);
 }
+
+// Lista de desejos publicada em um site do Grok App Builder (*.grok.me), como o do Rocha: os jogos
+// vêm no HTML, um <article> por jogo (capa, nome, preço da eShop, desconto e "Oferta até <data>").
+// Só aceita https em *.grok.me e não segue redirecionamentos (qualquer pessoa cria um subdomínio).
+function nintendo_site_valido(string $url): bool
+{
+    $p = parse_url($url);
+    return is_array($p) && ($p['scheme'] ?? '') === 'https'
+        && preg_match('~^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.grok\.me$~i', $p['host'] ?? '') === 1
+        && !isset($p['port']) && !isset($p['user']);
+}
+
+function nintendo_ler_site(string $url): ?array
+{
+    if (!nintendo_site_valido($url) || !function_exists('curl_init')) {
+        return null;
+    }
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS,
+        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_TIMEOUT        => 20,
+        CURLOPT_MAXFILESIZE    => 3000000,
+        CURLOPT_USERAGENT      => 'Mozilla/5.0 AmigoSecreto/1.0',
+    ]);
+    $html = curl_exec($ch);
+    if ($html === false || curl_getinfo($ch, CURLINFO_HTTP_CODE) !== 200 || strlen($html) > 3000000) {
+        return null;
+    }
+    $meses = ['jan' => 1, 'fev' => 2, 'mar' => 3, 'abr' => 4, 'mai' => 5, 'jun' => 6,
+              'jul' => 7, 'ago' => 8, 'set' => 9, 'out' => 10, 'nov' => 11, 'dez' => 12];
+    $texto = fn(string $s): string => trim(html_entity_decode(strip_tags(preg_replace('~<!--.*?-->~s', '', $s)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    $jogos = [];
+    preg_match_all('~<article\b.*?</article>~s', $html, $artigos);
+    foreach ($artigos[0] as $a) {
+        if (!preg_match('~<h3[^>]*>(.*?)</h3>~s', $a, $m) || ($nome = $texto($m[1])) === '') {
+            continue;
+        }
+        $slug = trim(preg_replace('~[^a-z0-9]+~', '-', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $nome) ?: $nome)), '-');
+        $capa = '';
+        if (preg_match('~<img[^>]+src="(https://assets\.nintendo\.com/[^"]+)"~', $a, $m)) {
+            $capa = str_replace('w_320', 'w_640', html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5));
+        }
+        preg_match_all('~R\$\s*[\d.,]+~u', $texto($a), $precos);
+        $preco = $precos[0][0] ?? '';
+        $original = $precos[0][1] ?? '';
+        $promo_ate = 0;
+        if ($original !== '' && preg_match('~Oferta até\s*(\d{1,2}) de ([a-zç]{3})\S*\s+de (\d{4})~iu', $texto($a), $m) && isset($meses[strtolower($m[2])])) {
+            $promo_ate = mktime(23, 59, 59, $meses[strtolower($m[2])], (int) $m[1], (int) $m[3]);
+        }
+        $jogos[] = [
+            'appid'          => NINTENDO_ID_BASE + crc32($slug !== '' ? $slug : $nome),
+            'nome'           => mb_substr($nome, 0, 150),
+            'ordem'          => count($jogos),
+            'preco'          => $preco !== '' ? preg_replace('~\s+~u', ' ', $preco) : 'Sem preço',
+            'centavos'       => $preco !== '' ? (valor_centavos($preco) ?? -1) : -1,
+            'desconto'       => $original !== '' && preg_match('~−\s*(\d{1,3})\s*%~u', $texto($a), $m) ? (int) $m[1] : 0,
+            'preco_original' => preg_replace('~\s+~u', ' ', $original),
+            'promo_ate'      => $promo_ate,
+            'url'            => 'https://www.nintendo.com/pt-br/search/?q=' . rawurlencode($nome),
+            'capa'           => $capa,
+            'loja'           => 'nintendo',
+        ];
+    }
+    return array_slice($jogos, 0, 500);
+}

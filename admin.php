@@ -199,6 +199,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 unset($p);
             });
             flash('ok', 'Sorteio desfeito. Os links e senhas antigos não valem mais');
+        } elseif ($acao === 'eshop') {
+            $id = (string) ($_POST['id'] ?? '');
+            $jogos = nintendo_ler_site(trim((string) ($_POST['link'] ?? '')));
+            if (!$jogos) {
+                throw new Recusa('Não consegui ler a lista desse link. Use o endereço https do site (termina em .grok.me).');
+            }
+            $sem_capa = array_column(array_filter($jogos, fn($jg) => $jg['capa'] === ''), 'nome');
+            $capas = $sem_capa ? capas_buscar($sem_capa) : [];
+            foreach ($jogos as &$jg) {
+                $jg['capa'] = $jg['capa'] ?: ($capas[$jg['nome']] ?? '');
+            }
+            unset($jg);
+            dados_alterar(function (array &$d) use ($id, $jogos) {
+                if (!isset($d['participantes'][$id])) {
+                    throw new Recusa('Participante não encontrado.');
+                }
+                $d['participantes'][$id]['nintendo'] = $jogos;
+                $d['participantes'][$id]['nintendo_em'] = time();
+            });
+            flash('ok', plural(count($jogos), 'jogo', 'jogos') . ' da eShop importados');
         } elseif ($acao === 'atualizar_listas') {
             set_time_limit(300);
             listas_steam(array_column(dados_ler()['participantes'], 'steamid'), true);
@@ -308,6 +328,9 @@ topo('Organizador · ' . $evento['nome'], ['evento' => $evento['nome'], 'usuario
             <td><?= situacao_steam($d, $p) ?></td>
             <?php if ($sorteado): ?><td><?= situacao_acesso($p) ?></td><?php endif ?>
             <td class="acoes">
+              <form method="post" style="display:flex;gap:.3rem"><?= csrf_campo() ?><input type="hidden" name="id" value="<?= h($p['id']) ?>">
+                <input name="link" type="url" placeholder="Link da lista (.grok.me)" aria-label="Link da lista da eShop de <?= h($p['nome']) ?>" style="width:12rem">
+                <button class="botao fantasma pequeno" name="acao" value="eshop" title="Importar lista da eShop"><?= !empty($p['nintendo']) ? count($p['nintendo']) . ' jogos · ' : '' ?>Importar</button></form>
               <?php if ($sorteado): ?>
                 <form method="post"><?= csrf_campo() ?><input type="hidden" name="id" value="<?= h($p['id']) ?>">
                   <button class="botao fantasma pequeno" name="acao" value="reenviar"><?= icone('enviar') ?>Reenviar convite</button></form>
