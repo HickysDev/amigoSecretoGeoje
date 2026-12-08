@@ -201,21 +201,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('ok', 'Sorteio desfeito. Os links e senhas antigos não valem mais');
         } elseif ($acao === 'eshop') {
             $id = (string) ($_POST['id'] ?? '');
-            $jogos = nintendo_ler_site(trim((string) ($_POST['link'] ?? '')));
+            $link = trim((string) ($_POST['link'] ?? ''));
+            $jogos = nintendo_importar_site($link);
             if (!$jogos) {
                 throw new Recusa('Não consegui ler a lista desse link. Use o endereço https do site (termina em .grok.me).');
             }
-            $sem_capa = array_column(array_filter($jogos, fn($jg) => $jg['capa'] === ''), 'nome');
-            $capas = $sem_capa ? capas_buscar($sem_capa) : [];
-            foreach ($jogos as &$jg) {
-                $jg['capa'] = $jg['capa'] ?: ($capas[$jg['nome']] ?? '');
-            }
-            unset($jg);
-            dados_alterar(function (array &$d) use ($id, $jogos) {
+            dados_alterar(function (array &$d) use ($id, $jogos, $link) {
                 if (!isset($d['participantes'][$id])) {
                     throw new Recusa('Participante não encontrado.');
                 }
                 $d['participantes'][$id]['nintendo'] = $jogos;
+                $d['participantes'][$id]['nintendo_site'] = $link;   // o cron (atualizar.php) relê este link
                 $d['participantes'][$id]['nintendo_em'] = time();
             });
             flash('ok', plural(count($jogos), 'jogo', 'jogos') . ' da eShop importados');

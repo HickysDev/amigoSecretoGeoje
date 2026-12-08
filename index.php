@@ -206,8 +206,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (strlen($texto) > 200000) {
                     throw new Recusa('O texto é grande demais. Copie só a lista de desejos.');
                 }
+                $site = '';
                 if (preg_match('~^https?://\S+$~', $texto)) {   // link de um site de lista (*.grok.me)
-                    $jogos = nintendo_ler_site($texto);
+                    $site = $texto;
+                    $jogos = nintendo_importar_site($texto);
                     if (!$jogos) {
                         throw new Recusa('Não consegui ler a lista desse link. Use o endereço https do site (termina em .grok.me) ou cole o texto da eShop.');
                     }
@@ -225,12 +227,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     unset($jg);
                 }
-                dados_alterar(function (array &$d) use ($pid, $jogos) {
+                dados_alterar(function (array &$d) use ($pid, $jogos, $site) {
                     if (!limite_ok($d, 'nintendo:' . $pid, 10, 900)) {
                         throw new Recusa('Você já salvou várias vezes agora. Espere uns minutos e tente de novo.');
                     }
                     limite_marcar($d, 'nintendo:' . $pid);
                     $d['participantes'][$pid]['nintendo'] = $jogos;
+                    if ($site !== '') {
+                        $d['participantes'][$pid]['nintendo_site'] = $site;
+                    } else {
+                        unset($d['participantes'][$pid]['nintendo_site']);
+                    }
                     $d['participantes'][$pid]['nintendo_em'] = time();
                 });
                 flash('ok', $jogos ? plural(count($jogos), 'jogo', 'jogos') . ' da eShop salvos. Sua lista já aparece para o grupo' : 'Lista da eShop removida');

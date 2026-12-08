@@ -164,3 +164,17 @@ function nintendo_ler_site(string $url): ?array
     }
     return array_slice($jogos, 0, 500);
 }
+// Lê o site e completa as capas que faltam pelo IGDB. null se o site não respondeu ou não tem jogos.
+function nintendo_importar_site(string $url): ?array
+{
+    $jogos = nintendo_ler_site($url);
+    if (!$jogos) {
+        return null;
+    }
+    $sem_capa = array_column(array_filter($jogos, fn($jg) => $jg['capa'] === ''), 'nome');
+    $capas = $sem_capa ? capas_buscar($sem_capa) : [];
+    foreach ($jogos as &$jg) {
+        $jg['capa'] = $jg['capa'] ?: ($capas[$jg['nome']] ?? '');
+    }
+    return $jogos;
+}

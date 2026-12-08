@@ -20,4 +20,21 @@ foreach ($pessoas as $p) {
     $promo = $jogos ? count(array_filter($jogos, function ($j) { return !empty($j['desconto']); })) : 0;
     echo $p['nome'], ': ', $jogos === null ? 'Steam não respondeu' : ($jogos ? count($jogos) . " jogos, $promo em promoção" : 'lista vazia ou privada'), "\n";
 }
+// Listas da eShop que vieram de um site (*.grok.me): relê o link; se o site não responder, mantém a lista antiga.
+foreach ($pessoas as $p) {
+    if (empty($p['nintendo_site'])) {
+        continue;
+    }
+    $jogos = nintendo_importar_site($p['nintendo_site']);
+    if ($jogos) {
+        $id = $p['id'];
+        dados_alterar(function (array &$d) use ($id, $jogos) {
+            if (isset($d['participantes'][$id])) {
+                $d['participantes'][$id]['nintendo'] = $jogos;
+                $d['participantes'][$id]['nintendo_em'] = time();
+            }
+        });
+    }
+    echo $p['nome'], ' (eShop): ', $jogos ? count($jogos) . ' jogos' : 'site não respondeu, lista antiga mantida', "\n";
+}
 printf("Atualizado em %.1fs (%s)\n", microtime(true) - $inicio, date('d/m/Y H:i'));

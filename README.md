@@ -156,6 +156,7 @@ Participantes, dados do evento e o sorteio. O painel não mostra quem tirou quem
 ### Preços da Steam
 - Usa as consultas públicas da Steam, sem chave de API; a lista de desejos precisa estar pública
 - Cache de 6 horas, com `atualizar.php` para atualizar tudo uma vez por dia pelo cron
+- Listas da eShop importadas de um site `*.grok.me` (painel do organizador) são relidas pelo mesmo cron; se o site não responder, a lista antiga fica
 
 ### Conta e acesso
 - Login por e-mail e senha
